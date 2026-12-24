@@ -84,7 +84,7 @@ def linux(stage, name):
                "imageformats/libqico.so"]
     for plugin in plugins:
         dest = stage / "plugins" / plugin
-        dest.parent.mkdir(exist_ok=True)
+        dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(QT / "plugins" / plugin, dest)
     # Keep the host's graphics stack and glibc. Bundle the Qt kit's runtime.
     for pattern in ("libQt6Core.so.6", "libQt6Gui.so.6", "libQt6Widgets.so.6",
