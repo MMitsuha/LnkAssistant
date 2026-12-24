@@ -1,119 +1,77 @@
-# Lnk Assistant
+![Lnk Assistant — Windows Shell Links](imgs/banner.svg)
 
-[![Xmake](https://github.com/MMitsuha/LnkAssistant/actions/workflows/xmake.yml/badge.svg)](https://github.com/MMitsuha/LnkAssistant/actions/workflows/xmake.yml)
+<p align="center">
+  <a href="https://github.com/MMitsuha/LnkAssistant/actions/workflows/xmake.yml"><img alt="Build, test and package" src="https://github.com/MMitsuha/LnkAssistant/actions/workflows/xmake.yml/badge.svg?branch=main"></a>
+  <img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-21567b">
+  <img alt="Qt 6.8" src="https://img.shields.io/badge/Qt-6.8-14796e">
+</p>
 
-Inspect and create Windows shortcuts on a desktop with Qt 6. The application
-reads and writes [MS-SHLLINK](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/16cb4ca1-9339-4d0c-a68d-bf1d6cc0f943)
-data locally. It never launches the target.
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="#download">Download</a> · <a href="docs/rewrite.md">What changed</a> · <a href="docs/development.md">Build &amp; test</a>
+</p>
 
-## Inspect
+**Lnk Assistant** reads and creates Windows shortcuts (`.lnk`) on Windows, macOS and Linux. Check which program a shortcut points to, see its arguments, or create a link for a Windows machine from another desktop. Inspecting a shortcut never launches its target.
 
-Drop a shortcut on the window, use **Open**, or enter the file path and press
-Return. The executable also accepts a shortcut path as its first argument.
-Select a field and use **Copy value** or the standard copy shortcut.
+| Inspect a shortcut | Create a shortcut |
+| :---: | :---: |
+| [![The target ID list and strings saved in Weekly notes.lnk](imgs/inspect.png)](imgs/inspect.png) | [![Generate form with a Notepad target, document argument and hotkey](imgs/generate.png)](imgs/generate.png) |
 
-The report includes the header, UTC timestamps, flags, target ID list, local
-volume or network share, strings, and common extra blocks. The target is
-reconstructed from stored metadata. It may differ from the path Windows
-resolves after a file moves.
+## Download
 
-## Generate
+**[Get a preview build](https://github.com/MMitsuha/LnkAssistant/actions/workflows/xmake.yml?query=branch%3Amain+is%3Asuccess)** · [Published releases](https://github.com/MMitsuha/LnkAssistant/releases)
 
-Enter a Windows target, optionally mark it as a folder, and choose
-**Save shortcut**. Use an unquoted path and put command-line arguments in
-their own field. Examples include `C:\Docs\Report.pdf`, `..\Report.pdf` and
-`\\server\share\Report.pdf`. Relative paths start from the shortcut's
-directory. Optional fields include a description, working directory, icon
-location and index, window mode, and hotkey. After saving, the app opens
-the new file in **Inspect** for review.
+For a preview, sign in to GitHub, open a successful `main` run, and scroll to **Artifacts**. Download the package for your platform and unpack the outer ZIP first. Preview artifacts expire after 14 days. Tagged releases provide the archives directly.
 
-Generation writes Unicode strings and local or network LinkInfo for absolute
-paths. It does not query the target, so timestamps, size, and volume identity
-are left unspecified. It creates a new shortcut without copying tracking
-data, shell namespace items, or property stores from another file.
+| Package | Getting started |
+| --- | --- |
+| **Windows** · x86-64 | Extract the whole ZIP and run `LnkAssistant.exe` alongside its DLLs. If a runtime DLL is missing, install the [Microsoft Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). |
+| **macOS** · Apple silicon | Unzip the app and move it to Applications. The build targets macOS 13 or later. It is ad-hoc signed and has no Apple notarization. |
+| **Linux** · x86-64 | Extract the `.tar.gz` and run `./LnkAssistant/LnkAssistant`. Use a recent Ubuntu-compatible desktop with X11 or XWayland and the XCB libraries. |
 
-## Encodings, properties and icons
+[Verify the download with SHA-256](docs/development.md#verify-a-package)
 
-Use **Legacy encoding** to re-read older shortcuts. Windows-1252 is the
-default. Other choices include GBK, Big5, Japanese CP932, Korean CP949,
-Windows-1251, UTF-8 and Latin-1. Unicode fields are read independently.
-The original Windows code page is not reliably recorded in shortcuts.
+## Try it
 
-The extra data section shows property format IDs, property names or numeric
-IDs, and decoded values for common strings, string vectors, integers,
-booleans, timestamps and GUIDs. Other types show their type code, byte
-count and up to 32 bytes in hex.
+### Inspect a file
 
-Choose **Preview local icon** and select an ICO file or a Windows EXE or
-DLL containing icons. The app reads the resource data without running the
-file. It does not automatically follow the icon path stored in a shortcut.
-For EXE and DLL resources, use a zero-based group index or a negative resource
-ID. **Export PNG** saves the selected frame at its original resolution.
+Drop a `.lnk` onto **Inspect**, choose **Open…**, or pass the file path as the first argument to the application. Select a row and use **Copy value** or the standard copy shortcut.
 
-## Format limits
+- **Target** shows the path reconstructed from stored metadata. Windows may resolve a moved file differently.
+- **Header** shows flags, file attributes, UTC timestamps, hotkey, window mode and icon index.
+- **Target ID list** and **Link information** show path components, volume details and network shares. **Strings** keeps arguments separate from the target.
+- **Extra data** includes environment paths, known folders, tracking information and supported property values. [See the format coverage and limits](docs/rewrite.md#format-coverage).
 
-- **Read limit** defaults to 16 MiB and can be raised to 64 or 256 MiB.
-  A complete header, bounded sections and a terminal block are required.
-  Individual terminated strings and property strings are limited to 1 MiB.
-- Unknown extra blocks show their signature and size. Some shell namespace
-  items have no displayable file path.
-- Icon sources are limited to 256 MiB. Embedded groups can contain up to
-  256 frames and 16 MiB of reconstructed ICO data. The first available
-  resource language is used.
+If old filenames look wrong, change **Legacy encoding**. Try GBK for Simplified Chinese or Big5 for Traditional Chinese. The setting only affects non-Unicode fields.
 
-## Build and run
+### Create the example above
 
-Install Qt 6.8 with Widgets and the ICO image plugin, Xmake, and a C++20 compiler. Point Xmake at
-the Qt kit directory containing `bin/qmake`.
+In **Generate**, enter the following fields and choose **Save shortcut…**. Only the target is required. The saved file opens in **Inspect** so you can check the result.
+
+| Field | Example |
+| --- | --- |
+| Target | `C:\Windows\System32\notepad.exe` |
+| Working directory | `C:\Notes` |
+| Arguments | `"Weekly notes.txt"` |
+| Description | `Weekly notes` |
+| Icon location | `C:\Windows\System32\notepad.exe` |
+| Hotkey | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>N</kbd> |
+
+Leave the target unquoted. Relative paths such as `..\Report.pdf` start at the shortcut's directory. UNC paths such as `\\server\share\Report.pdf` work too. For a directory, select **Target is a folder**.
+
+### Export an icon
+
+Choose **Preview local icon…** and select an ICO, EXE or DLL. For executable resources, `0` selects the first icon group and `-101` requests resource ID 101. **Export PNG…** saves the selected frame at its original resolution. The app reads the selected file locally and never follows the shortcut's icon path automatically.
+
+## Development
+
+The rewrite separates the Qt Widgets interface from the [MS-SHLLINK](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink/16cb4ca1-9339-4d0c-a68d-bf1d6cc0f943) reader and writer. The [rewrite notes](docs/rewrite.md) explain how paths are stored, what gets decoded and how Windows compatibility is tested.
+
+With a C++20 compiler, Qt 6.8 and Xmake installed, point Xmake at your Qt kit.
 
 ```sh
-xmake f --qt=/path/to/Qt/6.8.3/macos
-xmake
+xmake f -m release --qt=/path/to/Qt/6.8.3/macos
+xmake build LnkAssistant
 xmake run LnkAssistant
 ```
 
-## Tests
-
-```sh
-xmake build LnkTests
-xmake run LnkTests
-xmake build WindowTests
-QT_QPA_PLATFORM=offscreen xmake run WindowTests
-```
-
-The codec tests cover fixed binary samples, Unicode round trips, invalid
-offsets, and truncated input. The window test saves a shortcut in a temporary
-directory, verifies the displayed target, and checks failed opens.
-
-CI builds on macOS, Ubuntu and Windows. The Windows job also asks Windows
-Shell to read a generated file and uses the inspector to read a shortcut
-created by Windows. Neither test launches the shortcut.
-
-## Packages and releases
-
-Download published builds from [GitHub Releases](https://github.com/MMitsuha/LnkAssistant/releases).
-Each release includes three archives and a `SHA256SUMS` file.
-
-| Platform | Package | How to run |
-| --- | --- | --- |
-| Windows x86-64 | ZIP with Qt DLLs | Extract the whole folder and open `LnkAssistant.exe`. |
-| macOS Apple silicon | ZIP with the app bundle | Extract the app and move it to Applications. The build is ad-hoc signed and is not notarized. |
-| Linux x86-64 | tar.gz with Qt libraries | Extract and run `./LnkAssistant/LnkAssistant`. Use a recent Ubuntu-compatible system with X11 or XWayland and XCB dependencies. |
-
-Pushes to `main` and manual [Xmake workflow runs](https://github.com/MMitsuha/LnkAssistant/actions/workflows/xmake.yml)
-produce downloadable artifacts for 14 days. Pull requests run the build and tests only.
-
-To publish, push a new version tag pointing at the tested commit. For example,
-after choosing the version and checking out the desired commit, run
-
-```sh
-git tag -a v1.2.3 -m "Lnk Assistant 1.2.3"
-git push origin v1.2.3
-```
-
-A suffix such as `v1.2.3-rc.1` marks the release as a prerelease.
-Only a tag push publishes. All platforms must pass tests, packaged startup
-checks and archive verification first. The release job uses the built-in
-GitHub token and generates release notes automatically. To check downloaded
-archives, place them next to `SHA256SUMS` and run `sha256sum -c SHA256SUMS`
-or `shasum -a 256 -c SHA256SUMS` on macOS.
+[Build, test and publish](docs/development.md) · [Report an issue](https://github.com/MMitsuha/LnkAssistant/issues)
