@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    env:
+      QT_FORCE_STDERR_LOGGING: "1"
     strategy:
       fail-fast: false
       matrix:

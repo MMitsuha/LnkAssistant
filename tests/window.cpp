@@ -1,6 +1,8 @@
 #include "icons.h"
+#include "lnk.h"
 #include "mainwindow.h"
 #include <QApplication>
+#include <QFile>
 #include <QFileDialog>
 #include <QLineEdit>
 #include <QPushButton>
@@ -52,9 +54,15 @@ int main(int argc, char **argv) {
   });
   QTimer::singleShot(10000, [] { qFatal("Dialog timed out"); });
   save->click();
-  if (!QFile::exists(path) || tabs->currentIndex() != 0 ||
-      !tree->currentItem() || tree->currentItem()->text(1) != target)
-    qFatal("Save and inspect failed");
+  // On Windows exists() can follow the .lnk to the intentionally absent PDF.
+  QFile shortcut(path);
+  if (!shortcut.open(QIODevice::ReadOnly))
+    qFatal("Cannot open saved shortcut: %s", qPrintable(shortcut.errorString()));
+  if (lnk::parse(shortcut.readAll()).link.target != target)
+    qFatal("Incorrect target in saved shortcut");
+  if (tabs->currentIndex() != 0 || !tree->currentItem() ||
+      tree->currentItem()->text(1) != target)
+    qFatal("Inspect failed: %s", qPrintable(window.statusBar()->currentMessage()));
   window.inspect(dir.filePath("missing.lnk"));
   if (tree->topLevelItemCount() != 0 ||
       window.statusBar()->currentMessage().isEmpty())
