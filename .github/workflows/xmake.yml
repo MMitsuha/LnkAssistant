@@ -2,10 +2,14 @@ name: Xmake
 
 on:
   push:
+    tags: ["v*.*.*"]
     branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -18,15 +22,21 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: xmake-io/github-action-setup-xmake@v1
       - uses: jurplel/install-qt-action@v4
         with:
           version: 6.8.3
 
+      - name: Install XCB runtime for the packaged Linux app
+        if: runner.os == 'Linux' && github.event_name != 'pull_request'
+        run: sudo apt-get install -y libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 libxcb-xkb1
+
       - name: Configure and build
         run: |
-          xmake f --qt="${{ env.QT_ROOT_DIR }}"
+          xmake f -m release --qt="${{ env.QT_ROOT_DIR }}" ${{ runner.os == 'macOS' && '--target_minver=13.0' || '' }}
           xmake build LnkAssistant
           xmake build LnkTests
           xmake build WindowTests
@@ -59,3 +69,80 @@ jobs:
           $link.Arguments = 'example.txt'
           $link.Save()
           xmake run LnkTests --read-fixture $native
+
+      - name: Package and smoke-test the application
+        if: github.event_name != 'pull_request'
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        shell: bash
+        run: python .github/scripts/package.py "$RELEASE_TAG"
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: package-${{ runner.os }}
+          path: build/dist/LnkAssistant-*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  verify:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Verify archives and generate checksums
+        working-directory: dist
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          shopt -s nullglob
+          version=${TAG:-dev-${GITHUB_SHA:0:7}}
+          windows=("LnkAssistant-$version-Windows-"*.zip)
+          macos=("LnkAssistant-$version-macOS-"*.zip)
+          linux=("LnkAssistant-$version-Linux-"*.tar.gz)
+          [[ ${#windows[@]} == 1 && ${#macos[@]} == 1 && ${#linux[@]} == 1 ]]
+          unzip -tq "${windows[0]}"
+          unzip -tq "${macos[0]}"
+          tar -tzf "${linux[0]}" > /dev/null
+          sha256sum "${windows[0]}" "${macos[0]}" "${linux[0]}" > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-checksums
+          path: dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Publish GitHub Release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum --check SHA256SUMS
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Lnk Assistant $TAG" --generate-notes "${flags[@]}" \
+            LnkAssistant-*.zip LnkAssistant-*.tar.gz SHA256SUMS

@@ -88,3 +88,32 @@ directory, verifies the displayed target, and checks failed opens.
 CI builds on macOS, Ubuntu and Windows. The Windows job also asks Windows
 Shell to read a generated file and uses the inspector to read a shortcut
 created by Windows. Neither test launches the shortcut.
+
+## Packages and releases
+
+Download published builds from [GitHub Releases](https://github.com/MMitsuha/LnkAssistant/releases).
+Each release includes three archives and a `SHA256SUMS` file.
+
+| Platform | Package | How to run |
+| --- | --- | --- |
+| Windows x86-64 | ZIP with Qt DLLs | Extract the whole folder and open `LnkAssistant.exe`. |
+| macOS Apple silicon | ZIP with the app bundle | Extract the app and move it to Applications. The build is ad-hoc signed and is not notarized. |
+| Linux x86-64 | tar.gz with Qt libraries | Extract and run `./LnkAssistant/LnkAssistant`. Use a recent Ubuntu-compatible system with X11 or XWayland and XCB dependencies. |
+
+Pushes to `main` and manual [Xmake workflow runs](https://github.com/MMitsuha/LnkAssistant/actions/workflows/xmake.yml)
+produce downloadable artifacts for 14 days. Pull requests run the build and tests only.
+
+To publish, push a new version tag pointing at the tested commit. For example,
+after choosing the version and checking out the desired commit, run
+
+```sh
+git tag -a v1.2.3 -m "Lnk Assistant 1.2.3"
+git push origin v1.2.3
+```
+
+A suffix such as `v1.2.3-rc.1` marks the release as a prerelease.
+Only a tag push publishes. All platforms must pass tests, packaged startup
+checks and archive verification first. The release job uses the built-in
+GitHub token and generates release notes automatically. To check downloaded
+archives, place them next to `SHA256SUMS` and run `sha256sum -c SHA256SUMS`
+or `shasum -a 256 -c SHA256SUMS` on macOS.
