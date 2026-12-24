@@ -1,6 +1,7 @@
 #include "lnk.h"
 #include <QDebug>
 #include <QFile>
+#include <QtEndian>
 
 using namespace lnk;
 
@@ -104,7 +105,13 @@ int main(int argc, char **argv) {
   env.resize(76 + 788 + 4, 0);
   check(parse(env).link.target == "%TEMP%");
   auto local = generate({"C:\\file"});
-  local.replace(76 + 28, 4, QByteArray(4, char(255)));
+  check((local[20] & 3) == 3);
+  int infoOffset = 78 + qFromLittleEndian<quint16>(local.constData() + 76);
+  auto itemsOnly = local.left(infoOffset);
+  itemsOnly[20] = char(0x81);
+  itemsOnly.append(4, '\0');
+  check(parse(itemsOnly).link.target == "C:\\file");
+  local.replace(infoOffset + 28, 4, QByteArray(4, char(255)));
   rejected([&] { parse(local); });
   rejected([] { generate({""}); });
   rejected([] { generate({"\\\\server"}); });

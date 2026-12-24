@@ -29,6 +29,37 @@ struct Writer {
   }
 };
 
+// Shell clients can request the target before resolving LinkInfo. Supply a
+// filesystem PIDL rooted at This PC without consulting the local filesystem.
+QByteArray localItems(const QString &target, bool directory) {
+  Writer items;
+  items.bytes = QByteArray::fromHex("14001f50e04fd020ea3a6910a2d808002b30309d");
+  items.put<quint16>(25);
+  items.put<quint8>(0x2f);
+  items.bytes += target.left(3).toLatin1();
+  items.bytes.append(19, '\0');
+
+  auto parts = target.mid(3).split('\\', Qt::SkipEmptyParts);
+  for (qsizetype i = 0; i < parts.size(); ++i) {
+    const auto &name = parts[i];
+    const bool folder = directory || i + 1 < parts.size();
+    const auto size = 14 + 2 * (name.size() + 2);
+    // Do not truncate paths that cannot fit the 16-bit IDListSize.
+    if (items.bytes.size() + size + 2 > 65535 || name == "." || name == "..")
+      return {};
+    items.put<quint16>(size);
+    items.put<quint8>(folder ? 0x35 : 0x36); // Unicode file entry
+    items.put<quint8>(0);
+    items.put<quint32>(0); // size
+    items.put<quint32>(0); // modification time
+    items.put<quint16>(folder ? 0x10 : 0x80);
+    items.wide(name);
+    items.put<quint32>(0); // name terminator and no extension block
+  }
+  items.put<quint16>(0);
+  return items.bytes;
+}
+
 QByteArray linkInfo(const QString &target, bool network) {
   Writer info;
   info.bytes.resize(36, 0);
@@ -78,7 +109,8 @@ QByteArray generate(Shortcut link) {
     throw std::invalid_argument("Invalid window mode.");
 
   const bool absolute = network || drive;
-  quint32 flags = 0x80 | (absolute ? 2 : 0);
+  const auto items = drive ? localItems(target, link.directory) : QByteArray();
+  quint32 flags = 0x80 | (absolute ? 2 : 0) | (items.isEmpty() ? 0 : 1);
   Writer strings;
   quint32 bit = 4;
   for (const auto &field : {link.description, absolute ? QString() : target,
@@ -102,6 +134,10 @@ QByteArray generate(Shortcut link) {
   out.put(link.show);
   out.put(link.hotKey);
   out.bytes.resize(76, 0);
+  if (!items.isEmpty()) {
+    out.put<quint16>(items.size());
+    out.bytes += items;
+  }
   if (absolute)
     out.bytes += linkInfo(target, network);
   out.bytes += strings.bytes;

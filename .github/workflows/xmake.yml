@@ -51,7 +51,7 @@ jobs:
           $link = $shell.CreateShortcut($generated)
           if ($link.TargetPath -ne 'C:\Windows\System32\notepad.exe' -or
               $link.Arguments -ne 'example.txt' -or $link.Description -ne 'Interop test') {
-            throw 'Windows Shell did not recover the expected fields'
+            throw "Unexpected Shell fields: target='$($link.TargetPath)' arguments='$($link.Arguments)' description='$($link.Description)'"
           }
           $link = $shell.CreateShortcut($native)
           $link.TargetPath = "$env:WINDIR\System32\notepad.exe"
