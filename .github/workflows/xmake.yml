@@ -1,45 +1,59 @@
-# This starter workflow is for a CMake project running on multiple platforms. There is a different starter workflow if you just want a single platform.
-# See: https://github.com/actions/starter-workflows/blob/main/ci/cmake-single-platform.yml
 name: Xmake
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   pull_request:
-    branches: [ "main" ]
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
-
     strategy:
-      # Set fail-fast to false to ensure that feedback is delivered for all matrix combinations. Consider changing this to true when your workflow is stable.
       fail-fast: false
-
-      # Set up a matrix to run the following 3 configurations:
-      # 1. <Windows, Release, latest MSVC compiler toolchain on the default runner image, default generator>
-      # 2. <Linux, Release, latest GCC compiler toolchain on the default runner image, default generator>
-      # 3. <Linux, Release, latest Clang compiler toolchain on the default runner image, default generator>
-      #
-      # To add more build types (Release, Debug, RelWithDebInfo, etc.) customize the build_type list.
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        build_type: [Release]
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: xmake-io/github-action-setup-xmake@v1
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.3
 
-    - name: Setup Xmake
-      uses: xmake-io/github-action-setup-xmake@v1
+      - name: Configure and build
+        run: |
+          xmake f --qt="${{ env.QT_ROOT_DIR }}"
+          xmake build LnkAssistant
+          xmake build LnkTests
+          xmake build WindowTests
 
-    - name: Install Qt
-      uses: jurplel/install-qt-action@v4
-      with:
-        version: 6.8.0
-        dir: ${{ github.workspace }}/qt/
+      - name: Test codec
+        run: xmake run LnkTests
 
-    - name: Configure Project
-      run: xmake f --qt=${{ github.workspace }}/qt/
+      - name: Test desktop workflow
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: xmake run WindowTests
 
-    - name: Build
-      run: xmake
+      - name: Check Windows Shell interoperability
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $generated = Join-Path $env:RUNNER_TEMP 'generated.lnk'
+          $native = Join-Path $env:RUNNER_TEMP 'native.lnk'
+          xmake run LnkTests --write-fixture $generated
+          if ($LASTEXITCODE) { throw 'Fixture generation failed' }
+          $shell = New-Object -ComObject WScript.Shell
+          $link = $shell.CreateShortcut($generated)
+          if ($link.TargetPath -ne 'C:\Windows\System32\notepad.exe' -or
+              $link.Arguments -ne 'example.txt' -or $link.Description -ne 'Interop test') {
+            throw 'Windows Shell did not recover the expected fields'
+          }
+          $link = $shell.CreateShortcut($native)
+          $link.TargetPath = "$env:WINDIR\System32\notepad.exe"
+          $link.Description = 'Windows fixture'
+          $link.Arguments = 'example.txt'
+          $link.Save()
+          xmake run LnkTests --read-fixture $native
