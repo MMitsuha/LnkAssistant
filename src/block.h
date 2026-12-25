@@ -5,6 +5,7 @@
 
 namespace lnk::detail {
 QString decodeLegacy(QByteArrayView bytes, int codePage);
+
 inline void
 require(bool ok,
         const char *message = "Truncated or invalid shortcut structure.") {
@@ -15,11 +16,20 @@ require(bool ok,
 struct Block {
   QByteArrayView bytes;
   int codePage = 1252;
+  qsizetype base = 0;
+
   qsizetype size() const { return bytes.size(); }
+
+  ByteSpan span(qsizetype pos = 0, qsizetype count = -1) const {
+    const qsizetype len = count < 0 ? size() - pos : count;
+    if (pos < 0 || len <= 0 || pos > size() || len > size() - pos)
+      return {};
+    return {base + pos, len};
+  }
 
   Block sub(qsizetype pos, qsizetype count) const {
     require(pos >= 0 && count >= 0 && pos <= size() && count <= size() - pos);
-    return {bytes.sliced(pos, count), codePage};
+    return {bytes.sliced(pos, count), codePage, base + pos};
   }
 
   template <class T = quint32> T number(qsizetype pos) const {
@@ -44,7 +54,9 @@ struct Block {
   }
 
   QString terminated(qsizetype pos, bool wide = false,
-                     qsizetype *next = nullptr) const {
+                     qsizetype *next = nullptr,
+                     ByteSpan *outSpan = nullptr,
+                     QByteArray *outAnsi = nullptr) const {
     const int step = wide ? 2 : 1;
     qsizetype end = pos;
     while (wide ? word(end) : number<quint8>(end)) {
@@ -53,14 +65,20 @@ struct Block {
     }
     if (next)
       *next = end + step;
-    return sub(pos, end - pos).text(wide);
+    if (outSpan)
+      *outSpan = span(pos, end - pos + step);
+    auto slice = sub(pos, end - pos);
+    if (!wide && outAnsi && slice.size() > 0)
+      *outAnsi = slice.bytes.toByteArray();
+    return slice.text(wide);
   }
 
-  QString path(int field, int unicodeField, quint32 minimum) const {
+  QString path(int field, int unicodeField, quint32 minimum,
+               ByteSpan *outSpan = nullptr, QByteArray *outAnsi = nullptr) const {
     const auto offset = unicodeField ? number(unicodeField) : 0;
     const auto start = offset ? offset : number(field);
     require(start >= minimum);
-    return terminated(start, offset != 0);
+    return terminated(start, offset != 0, nullptr, outSpan, outAnsi);
   }
 };
 

@@ -10,11 +10,22 @@
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="#download">Download</a> · <a href="docs/rewrite.md">What changed</a> · <a href="docs/development.md">Build &amp; test</a>
 </p>
 
-**Lnk Assistant** reads and creates Windows shortcuts (`.lnk`) on Windows, macOS and Linux. Check which program a shortcut points to, see its arguments, or create a link for a Windows machine from another desktop. Inspecting a shortcut never launches its target.
+**Lnk Assistant** reads, audits, compares, migrates, and creates Windows shortcuts (`.lnk`), Internet shortcuts (`.url`), and Windows Jump Lists (`.automaticDestinations-ms` / `.customDestinations-ms`) on Windows, macOS and Linux. Inspecting a shortcut never launches its target.
 
 | Inspect a shortcut | Create a shortcut |
 | :---: | :---: |
 | [![The target ID list and strings saved in Weekly notes.lnk](imgs/inspect.png)](imgs/inspect.png) | [![Generate form with a Notepad target, document argument and hotkey](imgs/generate.png)](imgs/generate.png) |
+
+## Highlights
+
+- **Security & DFIR Triage**: Static risk scoring & warnings for CVE-2025-9491 argument padding, LOLBins & PowerShell obfuscation, UNC/WebDAV NTLM icon leaks, icon/double-extension masquerading, target-source mismatches, and trailing overlay payloads (with magic sniffing, SHA-256, and safe overlay extraction).
+- **Deep Forensics Decoding**: Decodes `TrackerDataBlock` RFC 4122 UUIDv1 into creator MAC address, exact UTC timestamp and clock sequence; decodes `0xbeef0004` MFT File Reference Numbers and DOS timestamps; resolves `CSIDL_*` special folders, `WNNC_NET_*` network providers, full `ConsoleDataBlock` settings, and common Windows Shell Property Keys.
+- **Structure ↔ Hex Byte-Map**: Collapsible side-by-side hex viewer with color-coded structural regions and bidirectional selection sync between parsed tree fields and raw file bytes.
+- **Jump Lists & `.url` Support**: Parse `.automaticDestinations-ms` (OLE CFB v3/v4 + `DestList` metadata) and `.customDestinations-ms` Jump Lists as well as `.url` Internet shortcuts.
+- **Inspect ↔ Generate Workflow**: One-click **Edit in Generate**, **Save sanitized copy** (strips `TrackerDataBlock`, Machine ID, volume serial, timestamps & overlay), **Run as administrator (`RunAsUser`)**, `%ENV%` targets/icons (`EnvironmentVariableDataBlock` / `IconEnvironmentDataBlock`), preset templates, and live effective command preview.
+- **Visual Icon Browser**: Browse all `RT_GROUP_ICON` groups in `.exe`/`.dll` files as a thumbnail grid, inspect every resolution frame inside an `.ico`, export any frame to PNG, or send directly into Generate.
+- **Batch Scan, Migration & Diff**: Drop folders to scan recursively, export JSON / CSV / Markdown reports, bulk find-and-replace shortcut paths (`D:\Tools` → `E:\Tools`), or compare two shortcuts side-by-side.
+- **Cross-Platform Extras**: Configurable Windows-to-local path mappings (SMB / Wine / external drives with safe Reveal in Finder/File Manager), legacy encoding auto-candidate banner, multi-tab inspection, Recent Files, live English / 简体中文 UI switching, headless **`lnk-cli`** binary, zero-upload **`web/`** WebAssembly/JS edition, and **`macos/QuickLookExtension/`** Finder Spacebar preview extension.
 
 ## Download
 

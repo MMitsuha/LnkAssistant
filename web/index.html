@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LnkAssistant Web — Local Windows Shortcut (.lnk / .url) Inspector & Generator</title>
+  <meta name="description" content="Zero-dependency, 100% local client-side MS-SHLLINK (.lnk) and Internet Shortcut (.url) forensic inspector, security auditor, hex byte-map viewer, generator, and diff tool.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="22" height="22" rx="6"></rect>
+              <path d="M11 17L17 11"></path>
+              <path d="M11 11h6v6"></path>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <h1 class="brand-title">LnkAssistant</h1>
+              <span class="pill pill-privacy" data-i18n="privacyBadge">100% Local · Zero Upload</span>
+            </div>
+            <p class="brand-subtitle" data-i18n="brandSubtitle">MS-SHLLINK (.lnk) &amp; .url Forensic Inspector, Auditor &amp; Generator</p>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" role="tablist" aria-label="Primary sections">
+          <button id="tab-inspect" class="nav-tab is-active" role="tab" aria-selected="true" aria-controls="view-inspect" data-tab="inspect" type="button">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.5"></circle>
+              <path d="M13.2 13.2L17 17"></path>
+            </svg>
+            <span data-i18n="tabInspect">Inspect</span>
+          </button>
+          <button id="tab-generate" class="nav-tab" role="tab" aria-selected="false" aria-controls="view-generate" data-tab="generate" type="button">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M10 4v12M4 10h12"></path>
+            </svg>
+            <span data-i18n="tabGenerate">Generate</span>
+          </button>
+          <button id="tab-diff" class="nav-tab" role="tab" aria-selected="false" aria-controls="view-diff" data-tab="diff" type="button">
+            <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path d="M6 4v12M14 4v12M3 8h6M11 12h6"></path>
+            </svg>
+            <span data-i18n="tabDiff">Diff</span>
+          </button>
+        </nav>
+
+        <div class="topbar-actions">
+          <span id="engine-badge" class="pill pill-engine" title="Parser Engine">JS</span>
+          <button id="lang-toggle" class="icon-btn" type="button" aria-label="Switch language">
+            <span id="lang-toggle-label">中文</span>
+          </button>
+          <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle color theme" title="Toggle theme">
+            <svg id="theme-icon-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <circle cx="10" cy="10" r="3.5"></circle>
+              <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"></path>
+            </svg>
+            <svg id="theme-icon-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" hidden>
+              <path d="M15.8 12.6A6.5 6.5 0 0 1 7.4 4.2a6.5 6.5 0 1 0 8.4 8.4Z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- ==================== INSPECT TAB ==================== -->
+      <section id="view-inspect" class="tab-panel" role="tabpanel" aria-labelledby="tab-inspect">
+        <div class="inspect-controls card">
+          <div id="inspect-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Drop or choose .lnk or .url file">
+            <input id="inspect-file-input" type="file" accept=".lnk,.url" hidden>
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V4"></path>
+                <path d="M7.5 8.5L12 4l4.5 4.5"></path>
+                <path d="M4 16.5v1.5A2 2 0 0 0 6 20h12a2 2 0 0 0 2-2v-1.5"></path>
+              </svg>
+            </div>
+            <div class="dropzone-copy">
+              <strong data-i18n="dropTitle">Drop a .lnk or .url file here to inspect safely</strong>
+              <span data-i18n="dropSubtitle">Parsed strictly in your browser — targets are never executed and files never leave your device.</span>
+            </div>
+            <button id="inspect-open-btn" class="btn btn-primary" type="button" data-i18n="openFile">Open File…</button>
+          </div>
+
+          <div class="control-row">
+            <div class="control-group">
+              <label for="demo-sample-select" class="control-label" data-i18n="demoLabel">Demo Sample</label>
+              <div class="inline-combo">
+                <select id="demo-sample-select" class="select">
+                  <option value="cve2025" data-i18n="demoCve2025">Suspicious CVE-2025-9491 + Overlay (.lnk)</option>
+                  <option value="benign" data-i18n="demoBenign">Benign Notepad Shortcut (.lnk)</option>
+                  <option value="forensic" data-i18n="demoForensic">Forensic %ENV% + Tracker UUIDv1 (.lnk)</option>
+                  <option value="url" data-i18n="demoUrl">Risky Internet Shortcut (.url)</option>
+                </select>
+                <button id="demo-load-btn" class="btn btn-secondary" type="button" data-i18n="loadDemo">Load Demo Sample</button>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label for="encoding-select" class="control-label" data-i18n="encodingLabel">Legacy Encoding (ANSI)</label>
+              <select id="encoding-select" class="select" aria-label="Legacy encoding"></select>
+            </div>
+          </div>
+
+          <div id="legacy-suggestions" class="legacy-suggestions" hidden></div>
+          <div id="inspect-error" class="alert alert-danger" role="alert" hidden></div>
+        </div>
+
+        <div id="inspect-empty" class="empty-state card">
+          <div class="empty-grid">
+            <div class="empty-feature">
+              <span class="empty-dot cat-header"></span>
+              <h3 data-i18n="emptyFeat1Title">Static Risk Audit</h3>
+              <p data-i18n="emptyFeat1Desc">Detects CVE-2025-9491 whitespace padding, LOLBins, Base64 obfuscation, NTLM icon leaks, target mismatches, and appended overlays.</p>
+            </div>
+            <div class="empty-feature">
+              <span class="empty-dot cat-idlist"></span>
+              <h3 data-i18n="emptyFeat2Title">Deep Forensics</h3>
+              <p data-i18n="emptyFeat2Desc">Decodes TrackerDataBlock UUIDv1 MAC addresses, UTC timestamps, clock sequences, Shell Item 0xbeef0004 MFT references, and DOS timestamps.</p>
+            </div>
+            <div class="empty-feature">
+              <span class="empty-dot cat-strings"></span>
+              <h3 data-i18n="emptyFeat3Title">Interactive Hex Byte-Map</h3>
+              <p data-i18n="emptyFeat3Desc">Color-coded MS-SHLLINK byte layout synchronized two-way with every parsed field — click any field or any byte to inspect its exact span.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="inspect-content" class="inspect-content" hidden>
+          <!-- File header & action toolbar -->
+          <div class="card summary-card">
+            <div class="summary-top">
+              <div class="summary-file">
+                <div class="summary-file-row">
+                  <span id="inspect-format-badge" class="pill pill-format">LNK</span>
+                  <h2 id="inspect-file-name" class="file-heading">shortcut.lnk</h2>
+                  <span id="inspect-file-size" class="muted-meta">0 B</span>
+                </div>
+                <div class="sha-row">
+                  <span class="sha-label">SHA-256</span>
+                  <code id="inspect-sha256" class="sha-value"></code>
+                  <button id="inspect-copy-sha-btn" class="btn-xs" type="button" data-i18n="copy">Copy</button>
+                </div>
+              </div>
+
+              <div class="action-bar">
+                <button id="btn-edit-generate" class="btn btn-secondary" type="button" data-i18n="editInGenerate">Edit in Generate</button>
+                <button id="btn-sanitize" class="btn btn-secondary" type="button" data-i18n="saveSanitized">Save Sanitized .lnk</button>
+                <button id="btn-export-json" class="btn btn-ghost" type="button" data-i18n="exportJson">Export JSON</button>
+                <button id="btn-export-md" class="btn btn-ghost" type="button" data-i18n="exportMd">Export Markdown</button>
+                <button id="btn-extract-overlay" class="btn btn-danger" type="button" hidden></button>
+              </div>
+            </div>
+
+            <!-- Risk Audit Banner -->
+            <div id="risk-banner" class="risk-banner risk-clean" role="region" aria-label="Security risk audit">
+              <div class="risk-banner-head">
+                <div class="risk-badge-wrap">
+                  <span id="risk-level-badge" class="risk-level-pill">Clean</span>
+                  <strong id="risk-summary-text">No suspicious indicators detected</strong>
+                </div>
+                <div class="risk-score-wrap">
+                  <span id="risk-score-text" class="risk-score-num">0 / 100</span>
+                  <div class="risk-score-bar" aria-hidden="true">
+                    <div id="risk-score-fill" class="risk-score-fill" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+              <ul id="risk-findings-list" class="findings-list"></ul>
+            </div>
+
+            <!-- Effective Command -->
+            <div class="cmd-box">
+              <div class="cmd-box-head">
+                <div class="cmd-title-group">
+                  <span class="cmd-label" data-i18n="effectiveCommand">Effective Command</span>
+                  <span id="effective-cmd-meta" class="muted-meta"></span>
+                </div>
+                <div class="cmd-actions">
+                  <label class="toggle-chip" id="effective-cmd-ws-wrap" hidden>
+                    <input id="effective-cmd-ws-toggle" type="checkbox" checked>
+                    <span data-i18n="revealWhitespace">Reveal hidden whitespace</span>
+                  </label>
+                  <button id="effective-cmd-copy-btn" class="btn-xs" type="button" data-i18n="copy">Copy</button>
+                </div>
+              </div>
+              <pre id="effective-cmd-text" class="cmd-code"></pre>
+            </div>
+
+            <!-- Summary Metadata Grid -->
+            <div id="summary-grid" class="summary-grid"></div>
+
+            <!-- Forensic Strip (Tracker / Overlay quick facts) -->
+            <div id="forensic-strip" class="forensic-strip" hidden></div>
+          </div>
+
+          <!-- Split Inspector Workspace: Structure Tree + Interactive Hex Byte-Map -->
+          <div class="workspace-split">
+            <div class="card tree-pane">
+              <div class="pane-head">
+                <h3 data-i18n="parsedSections">Parsed Structure</h3>
+                <div class="pane-controls">
+                  <input id="tree-filter-input" class="input input-sm" type="search" data-i18n-placeholder="filterFieldsPlaceholder" placeholder="Filter fields…">
+                  <button id="tree-expand-all" class="btn-xs" type="button" data-i18n="expandAll">Expand</button>
+                  <button id="tree-collapse-all" class="btn-xs" type="button" data-i18n="collapseAll">Collapse</button>
+                </div>
+              </div>
+              <div id="sections-container" class="sections-container"></div>
+            </div>
+
+            <div class="card hex-pane">
+              <div class="pane-head">
+                <div>
+                  <h3 data-i18n="hexByteMap">Interactive Hex Byte-Map</h3>
+                  <div id="hex-selection-info" class="hex-selection-info" data-i18n="hexHint">Click any field or byte to cross-highlight</div>
+                </div>
+                <div id="hex-pager" class="hex-pager" hidden>
+                  <button id="hex-prev-btn" class="btn-xs" type="button" aria-label="Previous page">‹</button>
+                  <span id="hex-page-info" class="muted-meta"></span>
+                  <button id="hex-next-btn" class="btn-xs" type="button" aria-label="Next page">›</button>
+                </div>
+              </div>
+              <div id="hex-legend" class="hex-legend"></div>
+              <div id="hex-grid" class="hex-grid" role="region" aria-label="Hexadecimal byte map"></div>
+              <div id="hex-hover-info" class="hex-footer muted-meta"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== GENERATE TAB ==================== -->
+      <section id="view-generate" class="tab-panel" role="tabpanel" aria-labelledby="tab-generate" hidden>
+        <div class="generate-layout">
+          <div class="card gen-form-card">
+            <div class="gen-top-bar">
+              <div>
+                <h2 data-i18n="genTitle">Create Windows Shortcut</h2>
+                <p class="muted-meta" data-i18n="genSubtitle">Generate clean Unicode .lnk or .url files entirely offline.</p>
+              </div>
+              <div class="segmented" role="group" aria-label="Shortcut format">
+                <button id="gen-format-lnk" class="seg-btn is-active" type="button" data-format="lnk">.lnk</button>
+                <button id="gen-format-url" class="seg-btn" type="button" data-format="url">.url</button>
+              </div>
+            </div>
+
+            <div class="presets-block">
+              <span class="control-label" data-i18n="presetsLabel">Quick Presets</span>
+              <div id="gen-presets" class="presets-grid"></div>
+            </div>
+
+            <form id="gen-form" class="form-grid" novalidate>
+              <div class="field-group span-2">
+                <div class="label-row">
+                  <label id="gen-target-label" for="gen-target" class="control-label" data-i18n="fieldTarget">Target Path</label>
+                  <span id="gen-target-type-badge" class="pill pill-subtle">Drive</span>
+                </div>
+                <input id="gen-target" class="input mono" type="text" required placeholder="C:\Windows\System32\notepad.exe" autocomplete="off" spellcheck="false">
+                <small id="gen-target-help" class="field-help" data-i18n="targetHelp">Unquoted Drive (C:\…), Relative (..\App\tool.exe), UNC (\\server\share\…), or %ENV% (%SystemRoot%\…).</small>
+              </div>
+
+              <div id="gen-lnk-flags-row" class="field-group span-2 flags-row">
+                <label class="checkbox-label">
+                  <input id="gen-directory" type="checkbox">
+                  <span data-i18n="fieldDirectory">Target is a folder</span>
+                </label>
+                <label class="checkbox-label">
+                  <input id="gen-run-as-admin" type="checkbox">
+                  <span data-i18n="fieldRunAsAdmin">Run as Administrator (UAC)</span>
+                </label>
+              </div>
+
+              <div class="field-group">
+                <label for="gen-working-dir" class="control-label" data-i18n="fieldWorkingDir">Working Directory</label>
+                <input id="gen-working-dir" class="input mono" type="text" placeholder="C:\Notes" autocomplete="off" spellcheck="false">
+              </div>
+
+              <div id="gen-window-group" class="field-group">
+                <label for="gen-show" class="control-label" data-i18n="fieldWindowMode">Window Mode</label>
+                <select id="gen-show" class="select">
+                  <option value="1" data-i18n="windowNormal">Normal (1)</option>
+                  <option value="3" data-i18n="windowMaximized">Maximized (3)</option>
+                  <option value="7" data-i18n="windowMinimized">Minimized (7)</option>
+                </select>
+              </div>
+
+              <div id="gen-arguments-group" class="field-group span-2">
+                <label for="gen-arguments" class="control-label" data-i18n="fieldArguments">Arguments</label>
+                <input id="gen-arguments" class="input mono" type="text" placeholder='"Weekly notes.txt"' autocomplete="off" spellcheck="false">
+              </div>
+
+              <div id="gen-description-group" class="field-group span-2">
+                <label for="gen-description" class="control-label" data-i18n="fieldDescription">Description / Comment</label>
+                <input id="gen-description" class="input" type="text" placeholder="Weekly notes" autocomplete="off">
+              </div>
+
+              <div class="field-group">
+                <label for="gen-icon" class="control-label" data-i18n="fieldIcon">Icon Location</label>
+                <input id="gen-icon" class="input mono" type="text" placeholder="%SystemRoot%\System32\shell32.dll" autocomplete="off" spellcheck="false">
+              </div>
+
+              <div class="field-group">
+                <label for="gen-icon-index" class="control-label" data-i18n="fieldIconIndex">Icon Index</label>
+                <input id="gen-icon-index" class="input mono" type="number" value="0" step="1">
+              </div>
+
+              <div class="field-group span-2">
+                <label class="control-label" for="gen-hk-text" data-i18n="fieldHotkey">Hotkey</label>
+                <div class="hotkey-builder">
+                  <label class="toggle-chip"><input id="gen-hk-ctrl" type="checkbox"><span>Ctrl</span></label>
+                  <label class="toggle-chip"><input id="gen-hk-alt" type="checkbox"><span>Alt</span></label>
+                  <label class="toggle-chip"><input id="gen-hk-shift" type="checkbox"><span>Shift</span></label>
+                  <select id="gen-hk-key" class="select select-key" aria-label="Hotkey key"></select>
+                  <input id="gen-hk-text" class="input mono hk-preview" type="text" readonly value="None" aria-label="Formatted hotkey">
+                  <button id="gen-hk-clear" class="btn btn-ghost btn-sm" type="button" data-i18n="clear">Clear</button>
+                </div>
+              </div>
+
+              <div class="field-group span-2">
+                <label for="gen-filename" class="control-label" data-i18n="fieldFilename">Download Filename</label>
+                <input id="gen-filename" class="input mono" type="text" placeholder="shortcut.lnk" autocomplete="off" spellcheck="false">
+              </div>
+            </form>
+          </div>
+
+          <aside class="card gen-preview-card">
+            <h3 data-i18n="livePreview">Live Preview</h3>
+
+            <div class="cmd-box">
+              <div class="cmd-box-head">
+                <span class="cmd-label" data-i18n="effectiveCommand">Effective Command</span>
+                <button id="gen-copy-cmd-btn" class="btn-xs" type="button" data-i18n="copy">Copy</button>
+              </div>
+              <pre id="gen-preview-cmd" class="cmd-code"></pre>
+            </div>
+
+            <div class="preview-meta-list">
+              <div class="preview-meta-row">
+                <span class="muted-meta" data-i18n="estimatedSize">Estimated Size</span>
+                <strong id="gen-preview-size" class="mono">—</strong>
+              </div>
+              <div class="preview-meta-row">
+                <span class="muted-meta" data-i18n="staticAuditPreview">Static Audit</span>
+                <span id="gen-preview-risk" class="risk-level-pill risk-clean">—</span>
+              </div>
+            </div>
+
+            <div id="gen-preview-error" class="alert alert-danger" role="alert" hidden></div>
+
+            <div class="gen-actions">
+              <button id="gen-download-btn" class="btn btn-primary btn-block" type="button" data-i18n="downloadShortcut">Download Shortcut</button>
+              <button id="gen-inspect-btn" class="btn btn-secondary btn-block" type="button" data-i18n="inspectGenerated">Inspect Generated File</button>
+              <button id="gen-reset-btn" class="btn btn-ghost btn-block" type="button" data-i18n="resetForm">Reset Form</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ==================== DIFF TAB ==================== -->
+      <section id="view-diff" class="tab-panel" role="tabpanel" aria-labelledby="tab-diff" hidden>
+        <div class="card">
+          <div class="diff-top-bar">
+            <div>
+              <h2 data-i18n="diffTitle">Compare Two Shortcuts</h2>
+              <p class="muted-meta" data-i18n="diffSubtitle">Inspect field-by-field differences across targets, flags, forensics, and risk scores.</p>
+            </div>
+            <div class="diff-top-actions">
+              <button id="diff-load-demo-btn" class="btn btn-secondary" type="button" data-i18n="loadDemoDiff">Load Demo Diff</button>
+              <button id="diff-swap-btn" class="btn btn-ghost" type="button" data-i18n="swapSides" disabled>Swap A ↔ B</button>
+            </div>
+          </div>
+
+          <div class="diff-pickers">
+            <div id="diff-drop-a" class="diff-drop-card" tabindex="0" role="button" aria-label="Select Left shortcut A">
+              <input id="diff-input-a" type="file" accept=".lnk,.url" hidden>
+              <div class="diff-side-head">
+                <span class="pill pill-side-a" data-i18n="sideLeft">Left (A)</span>
+                <div class="diff-side-btns">
+                  <button id="diff-open-a" class="btn-xs" type="button" data-i18n="openFile">Open File…</button>
+                  <button id="diff-use-current-a" class="btn-xs" type="button" data-i18n="useInspected">Use Inspected</button>
+                </div>
+              </div>
+              <div id="diff-meta-a" class="diff-meta-empty" data-i18n="diffDropHint">Drop a .lnk or .url file here</div>
+            </div>
+
+            <div id="diff-drop-b" class="diff-drop-card" tabindex="0" role="button" aria-label="Select Right shortcut B">
+              <input id="diff-input-b" type="file" accept=".lnk,.url" hidden>
+              <div class="diff-side-head">
+                <span class="pill pill-side-b" data-i18n="sideRight">Right (B)</span>
+                <div class="diff-side-btns">
+                  <button id="diff-open-b" class="btn-xs" type="button" data-i18n="openFile">Open File…</button>
+                  <button id="diff-use-sanitized-b" class="btn-xs" type="button" data-i18n="useSanitizedA" hidden>Sanitized of A</button>
+                </div>
+              </div>
+              <div id="diff-meta-b" class="diff-meta-empty" data-i18n="diffDropHint">Drop a .lnk or .url file here</div>
+            </div>
+          </div>
+
+          <div id="diff-error" class="alert alert-danger" role="alert" hidden></div>
+        </div>
+
+        <div id="diff-results" class="card diff-results" hidden>
+          <div class="diff-stats-bar">
+            <div class="diff-stats-grid">
+              <div class="stat-card">
+                <span class="muted-meta" data-i18n="statChanged">Changed</span>
+                <strong id="diff-stat-changed" class="stat-value">0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="muted-meta" data-i18n="statSame">Unchanged</span>
+                <strong id="diff-stat-same" class="stat-value">0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="muted-meta" data-i18n="statTotal">Total Fields</span>
+                <strong id="diff-stat-total" class="stat-value">0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="muted-meta" data-i18n="statScoreDelta">Risk Score Delta</span>
+                <strong id="diff-stat-delta" class="stat-value">0</strong>
+              </div>
+            </div>
+
+            <label class="checkbox-label diff-filter-toggle">
+              <input id="diff-only-checkbox" type="checkbox">
+              <span data-i18n="differencesOnly">Differences only</span>
+            </label>
+          </div>
+
+          <div class="table-wrap">
+            <table class="diff-table">
+              <thead>
+                <tr>
+                  <th data-i18n="colGroup">Group</th>
+                  <th data-i18n="colField">Field</th>
+                  <th data-i18n="colLeft">Left (A)</th>
+                  <th data-i18n="colRight">Right (B)</th>
+                  <th data-i18n="colStatus">Status</th>
+                </tr>
+              </thead>
+              <tbody id="diff-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-inner">
+        <span data-i18n="footerNote">LnkAssistant Web · Runs completely in your browser with zero external requests.</span>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,32 +1,57 @@
 #pragma once
-#include <QMainWindow>
 
+#include <QMainWindow>
+#include <QStringList>
+
+class BatchTab;
+class DiffTab;
+class GenerateTab;
+class InspectTab;
+class QAction;
+class QMenu;
 class QTabWidget;
-class QLineEdit;
-class QTreeWidget;
-class QComboBox;
-class QSpinBox;
-class QCheckBox;
 
 class MainWindow : public QMainWindow {
+  Q_OBJECT
 public:
   MainWindow();
   void inspect(QString path);
+  void openBatch(const QStringList &paths);
+
+protected:
+  void dragEnterEvent(QDragEnterEvent *event) override;
+  void dropEvent(QDropEvent *event) override;
 
 private:
-  void dragEnterEvent(QDragEnterEvent *) override;
-  void dropEvent(QDropEvent *) override;
-  QWidget *inspector();
-  QWidget *generator();
-  void save();
-  void previewIcon();
-  QComboBox *encoding, *sizeLimit;
-  qint32 inspectedIconIndex = 0;
+  void setupMenus();
+  void openFileDialog();
+  void openIconPreview();
+  void openPathMappings();
+  void addRecentFile(const QString &path);
+  void rebuildRecentMenu();
+  void clearRecentFiles();
+  void switchLanguage(bool chinese);
+  void retranslateUi();
 
-  QTabWidget *tabs;
-  QTreeWidget *tree;
-  QLineEdit *source, *target, *description, *workingDir, *arguments, *icon;
-  QComboBox *mode, *key;
-  QCheckBox *directory, *ctrl, *shift, *alt;
-  QSpinBox *index;
+  QTabWidget *tabs = nullptr;
+  InspectTab *inspectTab = nullptr;
+  GenerateTab *generateTab = nullptr;
+  BatchTab *batchTab = nullptr;
+  DiffTab *diffTab = nullptr;
+
+  QMenu *fileMenu = nullptr;
+  QAction *openAction = nullptr;
+  QMenu *recentMenu = nullptr;
+  QAction *quitAction = nullptr;
+
+  QMenu *toolsMenu = nullptr;
+  QAction *iconPreviewAction = nullptr;
+  QAction *pathMapAction = nullptr;
+
+  QMenu *langMenu = nullptr;
+  QAction *englishAction = nullptr;
+  QAction *chineseAction = nullptr;
+
+  QMenu *helpMenu = nullptr;
+  QAction *aboutAction = nullptr;
 };

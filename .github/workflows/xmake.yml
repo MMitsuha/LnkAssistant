@@ -38,16 +38,32 @@ jobs:
         run: |
           xmake f -m release --qt="${{ env.QT_ROOT_DIR }}" ${{ runner.os == 'macOS' && '--target_minver=13.0' || '' }}
           xmake build LnkAssistant
+          xmake build lnk-cli
           xmake build LnkTests
+          xmake build FeatureTests
           xmake build WindowTests
 
-      - name: Test codec
-        run: xmake run LnkTests
+      - name: Test codec and features
+        run: |
+          xmake run LnkTests
+          xmake run FeatureTests
+          xmake run lnk-cli --version
 
       - name: Test desktop workflow
         env:
           QT_QPA_PLATFORM: offscreen
         run: xmake run WindowTests
+
+      - name: Test standalone Web/WASM core and JS engine
+        if: runner.os == 'Linux'
+        run: |
+          c++ -std=c++20 -O2 -DLNK_CORE_SELF_TEST -Icore web/wasm_bridge.cpp -o /tmp/lnk_core_test
+          /tmp/lnk_core_test
+          node web/test_web.mjs
+
+      - name: Test macOS Quick Look extension
+        if: runner.os == 'macOS'
+        run: ./macos/QuickLookExtension/build.sh test
 
       - name: Check Windows Shell interoperability
         if: runner.os == 'Windows'

@@ -89,6 +89,22 @@ QByteArray linkInfo(const QString &target, bool network) {
   info.patch(0, info.bytes.size());
   return info.bytes;
 }
+
+QByteArray envBlock(quint32 blockSig, const QString &text) {
+  if (text.size() > 259 || text.contains(QChar::Null))
+    throw std::invalid_argument(
+        "Environment path exceeds the 259-character block limit.");
+  Writer block;
+  block.put<quint32>(788);
+  block.put<quint32>(blockSig);
+  QByteArray ansi = text.toLatin1();
+  ansi.truncate(259);
+  ansi.resize(260, '\0');
+  block.bytes += ansi;
+  block.wide(text);
+  block.bytes.resize(788, '\0');
+  return block.bytes;
+}
 } // namespace
 
 QByteArray generate(Shortcut link) {
@@ -99,22 +115,33 @@ QByteArray generate(Shortcut link) {
   const bool network = target.startsWith("\\\\");
   const bool drive = target.size() >= 3 && target[0].toUpper() >= 'A' &&
                      target[0].toUpper() <= 'Z' && target.mid(1, 2) == ":\\";
+  const bool envTarget = hasEnvVar(target);
+  const bool envIcon = hasEnvVar(link.icon);
   if (target.trimmed().isEmpty() || target.size() > 32767 ||
       target.contains(QChar::Null) || target.contains('"') ||
-      (target.startsWith('\\') && !network) ||
-      target.mid(drive ? 2 : 0).contains(':'))
+      (!envTarget && ((target.startsWith('\\') && !network) ||
+                      target.mid(drive ? 2 : 0).contains(':'))))
     throw std::invalid_argument(
-        "Enter an unquoted Windows drive, UNC or relative path.");
+        "Enter an unquoted Windows drive, UNC, relative or environment path.");
   if (link.show != 1 && link.show != 3 && link.show != 7)
     throw std::invalid_argument("Invalid window mode.");
 
+  const QByteArray envTargetBlock =
+      envTarget ? envBlock(0xA0000001u, target) : QByteArray();
+  const QByteArray envIconBlock =
+      envIcon ? envBlock(0xA0000007u, link.icon) : QByteArray();
+
   const bool absolute = network || drive;
   const auto items = drive ? localItems(target, link.directory) : QByteArray();
-  quint32 flags = 0x80 | (absolute ? 2 : 0) | (items.isEmpty() ? 0 : 1);
+  quint32 flags = 0x80u | (absolute ? 2u : 0u) | (items.isEmpty() ? 0u : 1u) |
+                  (link.runAsAdmin ? 0x00002000u : 0u) |
+                  (envTarget ? (0x00000200u | 0x02000000u) : 0u) |
+                  (envIcon ? 0x00004000u : 0u);
   Writer strings;
   quint32 bit = 4;
-  for (const auto &field : {link.description, absolute ? QString() : target,
-                            link.workingDir, link.arguments, link.icon}) {
+  for (const auto &field :
+       {link.description, (absolute || envTarget) ? QString() : target,
+        link.workingDir, link.arguments, link.icon}) {
     if (!field.isEmpty()) {
       if (field.size() > 65535 || field.contains(QChar::Null))
         throw std::invalid_argument("Invalid or excessively long text field.");
@@ -141,6 +168,10 @@ QByteArray generate(Shortcut link) {
   if (absolute)
     out.bytes += linkInfo(target, network);
   out.bytes += strings.bytes;
+  if (!envTargetBlock.isEmpty())
+    out.bytes += envTargetBlock;
+  if (!envIconBlock.isEmpty())
+    out.bytes += envIconBlock;
   out.put<quint32>(0);
   return out.bytes;
 }

@@ -17,18 +17,32 @@ Run the commands from the repository root. Replace the example path with the kit
 ```sh
 xmake f -m release --qt="$HOME/Qt/6.8.3/macos"
 xmake build LnkAssistant
+xmake build lnk-cli
 xmake run LnkAssistant
 ```
 
-To open a specific shortcut at startup, use `xmake run LnkAssistant "Weekly notes.lnk"`. For the macOS deployment target used by CI, add `--target_minver=13.0` to the configuration command.
+To open a specific shortcut at startup, use `xmake run LnkAssistant "Weekly notes.lnk"`, or pass a folder to open Batch mode. For headless scripting and automation, run `xmake run lnk-cli --help`. For the macOS deployment target used by CI, add `--target_minver=13.0` to the configuration command.
 
 ## Run tests
 
 ```sh
 xmake build LnkTests
 xmake run LnkTests
+xmake build FeatureTests
+xmake run FeatureTests
 xmake build WindowTests
 QT_QPA_PLATFORM=offscreen xmake run WindowTests
+```
+
+Additional companion suites:
+
+```sh
+# Standalone zero-Qt C++20 core & Web JS engine
+clang++ -std=c++20 -O2 -DLNK_CORE_SELF_TEST -Icore web/wasm_bridge.cpp -o /tmp/lnk_core_test && /tmp/lnk_core_test
+node web/test_web.mjs
+
+# macOS Quick Look Preview Extension (macOS 13+)
+./macos/QuickLookExtension/build.sh test
 ```
 
 In PowerShell, replace the last line with the following commands.

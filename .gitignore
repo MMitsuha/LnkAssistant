@@ -1,6 +1,7 @@
 # Xmake cache
 .xmake/
 build/
+macos/QuickLookExtension/build/
 
 # MacOS Cache
 .DS_Store

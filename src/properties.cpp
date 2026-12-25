@@ -17,12 +17,122 @@ QString propertyName(const QUuid &format, quint32 id) {
       return "AppUserModel.ID";
     case 6:
       return "AppUserModel.IsDestListSeparator";
+    case 7:
+      return "AppUserModel.IsDestListLink";
+    case 8:
+      return "AppUserModel.ExcludeFromShowInNewInstall";
     case 9:
       return "AppUserModel.PreventPinning";
+    case 10:
+      return "AppUserModel.BestShortcut";
+    case 11:
+      return "AppUserModel.IsDualMode";
+    case 12:
+      return "AppUserModel.StartPinOption";
+    case 14:
+      return "AppUserModel.HostEnvironment";
+    case 15:
+      return "AppUserModel.PackageInstallPath";
+    case 17:
+      return "AppUserModel.PackageFamilyName";
+    case 18:
+      return "AppUserModel.PackageFullName";
+    case 19:
+      return "AppUserModel.ParentID";
+    case 26:
+      return "AppUserModel.ToastActivatorCLSID";
     }
   }
-  if (format == QUuid("b725f130-47ef-101a-a5f1-02608c9eebac") && id == 10)
-    return "ItemNameDisplay";
+  if (format == QUuid("b725f130-47ef-101a-a5f1-02608c9eebac")) {
+    switch (id) {
+    case 2:
+      return "Directory";
+    case 4:
+      return "StorageType";
+    case 10:
+      return "ItemNameDisplay";
+    case 12:
+      return "Size";
+    case 13:
+      return "Attributes";
+    case 14:
+      return "DateModified";
+    case 15:
+      return "DateCreated";
+    case 16:
+      return "DateAccessed";
+    }
+  }
+  if (format == QUuid("b9b4b3fc-2b51-4a42-b5d8-324146afcf25")) {
+    switch (id) {
+    case 1:
+      return "Link.TargetExtension";
+    case 2:
+      return "Link.TargetParsingPath";
+    case 3:
+      return "Link.TargetSFGAOFlags";
+    case 4:
+      return "Link.TargetUrl";
+    case 5:
+      return "Link.Status";
+    case 8:
+      return "Link.TargetSFGAOFlagsStrings";
+    }
+  }
+  if (format == QUuid("446d16b1-8dad-4870-a748-402ea43d788c")) {
+    switch (id) {
+    case 100:
+      return "ItemFolderPathDisplayNarrow";
+    case 101:
+      return "Volume.IsMappedDrive";
+    case 102:
+      return "Volume.IsRoot";
+    case 104:
+      return "Volume.Id";
+    }
+  }
+  if (format == QUuid("28636aa6-953d-11d2-b5d6-00c04fd918d0")) {
+    switch (id) {
+    case 4:
+      return "ParsingName";
+    case 11:
+      return "Link.Arguments";
+    case 12:
+      return "ParsingPath";
+    case 30:
+      return "ComputerName";
+    case 34:
+      return "ItemPathDisplay";
+    case 38:
+      return "ItemFolderPathDisplay";
+    }
+  }
+  if (format == QUuid("f29f85e0-4ff9-1068-ab91-08002b27b3d9")) {
+    switch (id) {
+    case 2:
+      return "Title";
+    case 3:
+      return "Subject";
+    case 4:
+      return "Author";
+    case 5:
+      return "Keywords";
+    case 6:
+      return "Comments";
+    case 8:
+      return "LastAuthor";
+    case 18:
+      return "ApplicationName";
+    }
+  }
+  if (format == QUuid("e3e0584c-b788-4a5a-bb20-7f5a44c9acdd")) {
+    switch (id) {
+    case 6:
+      return "ItemPathDisplayNarrow";
+    case 7:
+      return "ItemFolderNameDisplay";
+    }
+  }
   return "Property " + QString::number(id);
 }
 
@@ -114,7 +224,7 @@ void readProperties(Block store, Section &s) {
     auto format = storage.guid(8);
     bool named = format == QUuid("d5cdd505-2e9c-101b-9397-08002b2cf9ae");
     require(s.fields.size() < 4096, "Too many stored properties.");
-    s.add("Property format", format.toString());
+    s.add("Property format", format.toString(), storage.span(8, 16));
     qsizetype offset = 24;
     while (auto length = storage.number(offset)) {
       require(s.fields.size() < 4096, "Too many stored properties.");
@@ -130,7 +240,8 @@ void readProperties(Block store, Section &s) {
         start += id;
       } else
         name = propertyName(format, id);
-      s.add(name, propertyValue(entry.sub(start, entry.size() - start)));
+      s.add(name, propertyValue(entry.sub(start, entry.size() - start)),
+            entry.span());
     }
   }
 }

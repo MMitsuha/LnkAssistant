@@ -1,6 +1,8 @@
+#include "i18n.h"
 #include "icons.h"
 #include "lnk.h"
 #include "mainwindow.h"
+#include "urlshortcut.h"
 #include <QApplication>
 #include <QFile>
 #include <QFileDialog>
@@ -15,6 +17,7 @@
 int main(int argc, char **argv) {
   QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
   QApplication app(argc, argv);
+  lnk::installLanguage(lnk::Language::English);
   QTemporaryDir dir;
   if (!dir.isValid())
     qFatal("Missing temporary directory");
@@ -24,6 +27,8 @@ int main(int argc, char **argv) {
   if (!test.save(ico, "ICO") ||
       lnk::readIcon(ico, 0).pixelColor(1, 1) != QColor(Qt::red))
     qFatal("ICO preview failed");
+  if (lnk::listIcons(ico).size() != 1 || lnk::readIconFrames(ico, 0).isEmpty())
+    qFatal("ICO group/frame listing failed");
   for (int i = 1; i < argc; i++) {
     auto path = QString::fromLocal8Bit(argv[i]);
     auto image = lnk::readIcon(path, 0);
@@ -38,6 +43,8 @@ int main(int argc, char **argv) {
   window.show();
   auto tabs = window.findChild<QTabWidget *>();
   auto tree = window.findChild<QTreeWidget *>();
+  if (!tabs || tabs->count() != 4)
+    qFatal("Expected 4 tabs (Inspect, Generate, Batch, Diff)");
   tabs->setCurrentIndex(1);
   auto save = tabs->currentWidget()->findChild<QPushButton *>();
   if (!save || save->isEnabled())
@@ -67,5 +74,28 @@ int main(int argc, char **argv) {
   if (tree->topLevelItemCount() != 0 ||
       window.statusBar()->currentMessage().isEmpty())
     qFatal("Stale results after failed open");
+
+  // Inspect .url shortcut and exercise Batch + Diff tabs
+  auto urlPath = dir.filePath("site.url");
+  {
+    QFile f(urlPath);
+    if (!f.open(QIODevice::WriteOnly))
+      qFatal("Cannot write .url fixture");
+    auto ub = lnk::generateUrl({"https://example.com", {}, 0, {}, 0, {}, {}, {}, 0});
+    if (f.write(ub) != ub.size())
+      qFatal("Short .url write");
+  }
+  window.inspect(urlPath);
+  if (tabs->currentIndex() != 0 || !tree->currentItem() ||
+      tree->currentItem()->text(1) != "https://example.com")
+    qFatal(".url inspect failed");
+
+  window.openBatch({dir.path()});
+  if (tabs->currentIndex() != 2)
+    qFatal("Expected Batch tab after openBatch");
+  tabs->setCurrentIndex(3);
+  if (tabs->currentIndex() != 3)
+    qFatal("Expected Diff tab");
+
   qInfo() << "Window tests passed";
 }

@@ -10,11 +10,22 @@
   <a href="README.md">English</a> · <b>简体中文</b> · <a href="#下载安装">下载安装</a> · <a href="#重写内容">重写内容</a> · <a href="docs/development.md">构建与测试</a>
 </p>
 
-**Lnk Assistant** 可以在 Windows、macOS 和 Linux 上查看和创建 Windows 快捷方式（`.lnk`）。你可以检查快捷方式指向哪个程序、启动时会传入什么参数，也可以在 Mac 或 Linux 上为 Windows 电脑制作快捷方式。查看文件时不会启动目标程序。
+**Lnk Assistant** 可以在 Windows、macOS 和 Linux 上查看、安全审计、对比、批量迁移和创建 Windows 快捷方式（`.lnk`）、互联网快捷方式（`.url`）以及 Windows Jump Lists（`.automaticDestinations-ms` / `.customDestinations-ms`）。查看文件时绝不会启动目标程序。
 
 | 查看快捷方式 · Inspect | 创建快捷方式 · Generate |
 | :---: | :---: |
 | [![从 Weekly notes.lnk 读出的目标路径和参数](imgs/inspect.png)](imgs/inspect.png) | [![为记事本填写文档参数、工作目录和快捷键](imgs/generate.png)](imgs/generate.png) |
+
+## 核心功能
+
+- **安全体检与数字取证（DFIR）**：纯静态风险扫描与告警，覆盖 CVE-2025-9491 空白参数填充隐藏、LOLBins 与 PowerShell/Base64 混淆、UNC/WebDAV 图标路径 NTLM 凭证泄露、图标/双后缀伪装、多路径源不一致以及尾部附加数据（Overlay 魔数识别、SHA-256 与安全导出）。
+- **深层取证字段解码**：自动从 `TrackerDataBlock` 的 RFC 4122 UUIDv1 解出创建机 MAC 地址、精确 UTC 时间与时钟序列；解析 `0xbeef0004` 中的 MFT 文件参考号与 DOS 时间戳；补全 `CSIDL_*`、`WNNC_NET_*`、完整 `ConsoleDataBlock` 与常见 Windows Property Keys。
+- **结构 ↔ 十六进制联动视图**：可折叠 Hex 面板按区块着色，点击树中字段自动滚动高亮对应字节，点击字节反向定位所属字段。
+- **Jump Lists 与 `.url` 支持**：支持拖入 `.automaticDestinations-ms`（OLE CFB v3/v4 + `DestList` 访问次数/主机名/固定状态）与 `.customDestinations-ms` 解析内嵌 `.lnk`，并支持 `.url` 解析、审计与生成。
+- **打通 Inspect ↔ Generate 工作流**：一键**载入到生成器**、一键**隐私脱敏另存**（清除 `Machine ID` / MAC 追踪块 / 卷序列号 / 时间戳与尾部载荷）；生成器支持**以管理员身份运行（`RunAsUser`）**、`%ENV%` 环境变量路径与图标、常用预设模板以及有效命令行实时预览。
+- **可视化图标浏览器**：以缩略图网格浏览 `.exe`/`.dll` 中的全部图标组，查看 `.ico` 内所有分辨率帧，按帧导出 PNG，或一键回填生成器。
+- **批量扫描、路径迁移与 Diff**：拖入目录递归扫描、导出 JSON / CSV / Markdown 报告、批量查找替换迁移路径（如 `D:\Tools` → `E:\Tools`）以及双文件结构对比。
+- **跨平台生态与体验**：支持 Windows→本地路径映射（SMB / Wine / 外接盘，安全定位不执行）、旧编码自动候选预览、多标签与最近文件、界面中英实时切换；附带无头命令行工具 **`lnk-cli`**、零上传浏览器版 **`web/`**（C++20 WASM + JS）与 **`macos/QuickLookExtension/`** Finder 空格预览扩展。
 
 ## 下载安装
 

@@ -1,313 +1,322 @@
 #include "mainwindow.h"
-#include "icons.h"
-#include "lnk.h"
-#include <QApplication>
-#include <QCheckBox>
-#include <QClipboard>
-#include <QComboBox>
+#include "batchtab.h"
+#include "difftab.h"
+#include "generatetab.h"
+#include "i18n.h"
+#include "icondialog.h"
+#include "inspecttab.h"
+#include "pathmap.h"
+#include "pathmapdialog.h"
+
+#include <QAction>
+#include <QActionGroup>
 #include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QFileDialog>
-#include <QFormLayout>
-#include <QHeaderView>
-#include <QLabel>
-#include <QLineEdit>
+#include <QFileInfo>
+#include <QKeySequence>
+#include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
-#include <QPushButton>
-#include <QSaveFile>
-#include <QShortcut>
-#include <QSpinBox>
+#include <QSettings>
 #include <QStatusBar>
 #include <QTabWidget>
-#include <QTreeWidget>
+#include <QUrl>
 
-MainWindow::MainWindow() {
-  setWindowTitle("Lnk Assistant");
-  resize(880, 640);
-  setAcceptDrops(true);
-  tabs = new QTabWidget;
-  setCentralWidget(tabs);
-  tabs->addTab(inspector(), "Inspect");
-  tabs->addTab(generator(), "Generate");
-  menuBar()->addMenu("Help")->addAction("About Lnk Assistant", this, [this] {
-    QMessageBox::about(this, "Lnk Assistant",
-                       "Inspect and create Windows Shell Links (.lnk). Targets "
-                       "are never launched.");
-  });
-  connect(tabs, &QTabWidget::currentChanged, this,
-          [this] { statusBar()->clearMessage(); });
+namespace {
+
+constexpr int kTabInspect = 0;
+constexpr int kTabGenerate = 1;
+constexpr int kTabBatch = 2;
+constexpr int kTabDiff = 3;
+constexpr int kMaxRecentFiles = 10;
+
+QStringList extractLocalPaths(const QMimeData *mime) {
+  QStringList paths;
+  if (!mime || !mime->hasUrls())
+    return paths;
+  for (const auto &url : mime->urls()) {
+    if (url.isLocalFile()) {
+      const QString local = url.toLocalFile();
+      if (!local.isEmpty())
+        paths.append(local);
+    }
+  }
+  return paths;
 }
 
-QWidget *MainWindow::inspector() {
-  auto page = new QWidget;
-  auto layout = new QVBoxLayout(page);
-  auto row = new QHBoxLayout;
-  source = new QLineEdit;
-  source->setPlaceholderText(
-      "Drop a shortcut here or enter a path and press Return");
-  source->setAcceptDrops(false);
-  source->setClearButtonEnabled(true);
-  auto browse = new QPushButton("Open…");
-  row->addWidget(source);
-  row->addWidget(browse);
-  layout->addLayout(row);
-  auto settings = new QHBoxLayout;
-  encoding = new QComboBox;
-  encoding->addItem("Western (1252)", 1252);
-  encoding->addItem("GBK (936)", 936);
-  encoding->addItem("Big5 (950)", 950);
-  encoding->addItem("Japanese (932)", 932);
-  encoding->addItem("Korean (949)", 949);
-  encoding->addItem("Cyrillic (1251)", 1251);
-  encoding->addItem("UTF-8", 65001);
-  encoding->addItem("Latin-1", 28591);
-  sizeLimit = new QComboBox;
-  for (int size : {16, 64, 256})
-    sizeLimit->addItem(QString("%1 MiB").arg(size), size);
-  settings->addWidget(new QLabel("Legacy encoding"));
-  settings->addWidget(encoding);
-  settings->addStretch();
-  settings->addWidget(new QLabel("Read limit"));
-  settings->addWidget(sizeLimit);
-  layout->addLayout(settings);
-  for (auto selector : {encoding, sizeLimit})
-    connect(selector, &QComboBox::currentIndexChanged, this, [this] {
-      if (!source->text().isEmpty())
-        inspect(source->text());
-    });
-  tree = new QTreeWidget;
-  tree->setHeaderLabels({"Field", "Value"});
-  tree->setAlternatingRowColors(true);
-  tree->setColumnWidth(0, 225);
-  tree->header()->setStretchLastSection(false);
-  tree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-  tree->setUniformRowHeights(true);
-  layout->addWidget(tree);
-  auto copy = new QPushButton("Copy value");
-  auto buttons = new QHBoxLayout;
-  auto preview = new QPushButton("Preview local icon…");
-  connect(preview, &QPushButton::clicked, this, &MainWindow::previewIcon);
-  buttons->addWidget(preview);
-  buttons->addStretch();
-  buttons->addWidget(copy);
-  layout->addLayout(buttons);
-  connect(copy, &QPushButton::clicked, this, [this] {
-    if (auto item = tree->currentItem())
-      QApplication::clipboard()->setText(item->text(1));
-  });
-  auto shortcut = new QShortcut(QKeySequence::Copy, tree);
-  shortcut->setContext(Qt::WidgetShortcut);
-  connect(shortcut, &QShortcut::activated, copy, &QPushButton::click);
-  connect(source, &QLineEdit::textEdited, this, [this] {
-    tree->clear();
-    inspectedIconIndex = 0;
-    statusBar()->clearMessage();
-  });
-  connect(source, &QLineEdit::returnPressed, this,
-          [this] { inspect(source->text()); });
-  connect(browse, &QPushButton::clicked, this, [this] {
-    auto path = QFileDialog::getOpenFileName(
-        this, "Open shortcut", {}, "Shortcuts (*.lnk *.LNK);;All files (*)",
-        nullptr, QFileDialog::DontResolveSymlinks);
-    if (!path.isEmpty())
-      inspect(path);
-  });
-  connect(new QShortcut(QKeySequence::Open, this), &QShortcut::activated,
-          browse, &QPushButton::click);
-  return page;
+bool isShortcutFile(const QString &path) {
+  const QFileInfo info(path);
+  return info.isFile() && (path.endsWith(".lnk", Qt::CaseInsensitive) ||
+                           path.endsWith(".url", Qt::CaseInsensitive));
+}
+
+QString escapeMenuText(QString text) {
+  return text.replace(QLatin1Char('&'), QStringLiteral("&&"));
+}
+
+} // namespace
+
+MainWindow::MainWindow() {
+  resize(1040, 720);
+  setAcceptDrops(true);
+
+  tabs = new QTabWidget(this);
+  setCentralWidget(tabs);
+
+  inspectTab = new InspectTab(this);
+  generateTab = new GenerateTab(this);
+  batchTab = new BatchTab(this);
+  diffTab = new DiffTab(this);
+
+  // Exact tab order required for WindowTests and UX:
+  // 0: Inspect, 1: Generate, 2: Batch, 3: Diff
+  tabs->addTab(inspectTab, lnk::trText("Inspect"));
+  tabs->addTab(generateTab, lnk::trText("Generate"));
+  tabs->addTab(batchTab, lnk::trText("Batch"));
+  tabs->addTab(diffTab, lnk::trText("Diff"));
+
+  connect(generateTab, &GenerateTab::savedShortcut, this,
+          [this](const QString &path) { inspect(path); });
+
+  connect(inspectTab, &InspectTab::editInGenerateRequested, this,
+          [this](const lnk::Shortcut &shortcut) {
+            generateTab->loadShortcut(shortcut);
+            tabs->setCurrentIndex(kTabGenerate);
+          });
+
+  connect(inspectTab, &InspectTab::fileOpened, this,
+          &MainWindow::addRecentFile);
+
+  connect(batchTab, &BatchTab::openFileRequested, this,
+          [this](const QString &path) { inspect(path); });
+
+  connect(inspectTab, &InspectTab::statusMessage, this,
+          [this](const QString &msg) { statusBar()->showMessage(msg); });
+  connect(batchTab, &BatchTab::statusMessage, this,
+          [this](const QString &msg) { statusBar()->showMessage(msg); });
+  connect(diffTab, &DiffTab::statusMessage, this,
+          [this](const QString &msg) { statusBar()->showMessage(msg); });
+
+  connect(tabs, &QTabWidget::currentChanged, this,
+          [this] { statusBar()->clearMessage(); });
+
+  setupMenus();
+  retranslateUi();
 }
 
 void MainWindow::inspect(QString path) {
-  tabs->setCurrentIndex(0);
-  tree->clear();
-  inspectedIconIndex = 0;
-  source->setText(path);
-  QFile file(path);
-  if (!file.open(QIODevice::ReadOnly)) {
-    statusBar()->showMessage(file.errorString());
-    return;
-  }
-  lnk::ParseOptions options{encoding->currentData().toInt(),
-                            sizeLimit->currentData().toInt()};
-  const int limit = options.maxMiB * 1024 * 1024;
-  if (file.size() > limit) {
-    statusBar()->showMessage("File exceeds the selected read limit.");
-    return;
-  }
-  auto data = file.read(limit + 1);
-  if (file.error() != QFileDevice::NoError) {
-    statusBar()->showMessage(file.errorString());
-    return;
-  }
-  try {
-    auto report = lnk::parse(data, options);
-    inspectedIconIndex = report.link.iconIndex;
-    auto targetItem = new QTreeWidgetItem(
-        tree, {"Target", report.link.target.isEmpty() ? "Unresolved"
-                                                      : report.link.target});
-    tree->setCurrentItem(targetItem);
-    for (const auto &section : report.sections) {
-      auto group = new QTreeWidgetItem(tree, {section.title});
-      auto font = group->font(0);
-      font.setBold(true);
-      group->setFont(0, font);
-      for (const auto &[label, value] : section.fields)
-        if (!value.isEmpty())
-          new QTreeWidgetItem(group, {label, value});
-      if (group->childCount() == 0)
-        delete group;
-    }
-    tree->expandAll();
-    tree->resizeColumnToContents(1);
-    statusBar()->showMessage(
-        QString("Shortcut loaded · %1 bytes").arg(data.size()));
-  } catch (const std::invalid_argument &e) {
-    statusBar()->showMessage(e.what());
-  }
+  tabs->setCurrentIndex(kTabInspect);
+  inspectTab->inspectFile(path, false);
 }
 
-QWidget *MainWindow::generator() {
-  auto page = new QWidget;
-  auto form = new QFormLayout(page);
-  form->setContentsMargins(24, 24, 24, 24);
-  form->setVerticalSpacing(12);
-  form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-  form->addRow(
-      new QLabel("Create a Windows shortcut. Only the target is required."));
-  target = new QLineEdit;
-  target->setObjectName("targetPath");
-  target->setPlaceholderText(
-      R"(C:\Docs\Report.pdf, ..\Report.pdf or \\server\share\Report.pdf)");
-  form->addRow("Target", target);
-  directory = new QCheckBox("Target is a folder");
-  form->addRow("", directory);
-  form->addRow("Description", description = new QLineEdit);
-  form->addRow("Working directory", workingDir = new QLineEdit);
-  form->addRow("Arguments", arguments = new QLineEdit);
-  form->addRow("Icon location", icon = new QLineEdit);
-  index = new QSpinBox;
-  index->setRange(INT_MIN, INT_MAX);
-  form->addRow("Icon index", index);
-  mode = new QComboBox;
-  mode->addItem("Normal", 1);
-  mode->addItem("Maximized", 3);
-  mode->addItem("Minimized", 7);
-  form->addRow("Window", mode);
-  auto hotkey = new QHBoxLayout;
-  key = new QComboBox;
-  key->addItem("None", 0);
-  for (auto c : QString("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"))
-    key->addItem(QString(c), int(c.unicode()));
-  for (int i = 1; i <= 24; i++)
-    key->addItem("F" + QString::number(i), 111 + i);
-  hotkey->addWidget(key);
-  hotkey->addWidget(ctrl = new QCheckBox("Ctrl"));
-  hotkey->addWidget(shift = new QCheckBox("Shift"));
-  hotkey->addWidget(alt = new QCheckBox("Alt"));
-  hotkey->addStretch();
-  form->addRow("Hotkey", hotkey);
-  auto submit = new QPushButton("Save shortcut…");
-  submit->setEnabled(false);
-  connect(target, &QLineEdit::textChanged, this, [submit](QString text) {
-    submit->setEnabled(!text.trimmed().isEmpty());
-  });
-  connect(submit, &QPushButton::clicked, this, &MainWindow::save);
-  form->addRow("", submit);
-  return page;
-}
-
-void MainWindow::save() {
-  auto code = key->currentData().toInt();
-  if (code)
-    code |= (shift->isChecked() << 8) | (ctrl->isChecked() << 9) |
-            (alt->isChecked() << 10);
-  QByteArray bytes;
-  try {
-    bytes = lnk::generate({target->text(), description->text(),
-                           workingDir->text(), arguments->text(), icon->text(),
-                           index->value(), mode->currentData().toUInt(),
-                           quint16(code), directory->isChecked()});
-  } catch (const std::invalid_argument &e) {
-    QMessageBox::warning(this, "Cannot create shortcut", e.what());
+void MainWindow::openBatch(const QStringList &paths) {
+  if (paths.isEmpty())
     return;
-  }
-  QFileDialog dialog(this, "Save shortcut", {}, "Shortcuts (*.lnk)");
-  dialog.setAcceptMode(QFileDialog::AcceptSave);
-  dialog.setOption(QFileDialog::DontResolveSymlinks);
-  dialog.setDefaultSuffix("lnk");
-  if (!dialog.exec())
-    return;
-  auto path = dialog.selectedFiles().first();
-  if (!path.endsWith(".lnk", Qt::CaseInsensitive)) {
-    QMessageBox::warning(this, "File name", "Use the .lnk extension.");
-    return;
-  }
-  QSaveFile output(path);
-  if (!output.open(QIODevice::WriteOnly) ||
-      output.write(bytes) != bytes.size() || !output.commit()) {
-    QMessageBox::critical(this, "Save failed", output.errorString());
-    return;
-  }
-  inspect(path);
+  tabs->setCurrentIndex(kTabBatch);
+  batchTab->scanPaths(paths);
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event) {
-  auto urls = event->mimeData()->urls();
-  if (urls.size() == 1 && urls.first().isLocalFile())
+  if (!extractLocalPaths(event->mimeData()).isEmpty())
     event->acceptProposedAction();
 }
 
 void MainWindow::dropEvent(QDropEvent *event) {
-  inspect(event->mimeData()->urls().first().toLocalFile());
+  const QStringList paths = extractLocalPaths(event->mimeData());
+  if (paths.isEmpty())
+    return;
+
+  if (tabs->currentIndex() == kTabDiff && paths.size() == 2 &&
+      isShortcutFile(paths.at(0)) && isShortcutFile(paths.at(1))) {
+    diffTab->compareFiles(paths.at(0), paths.at(1));
+  } else if (paths.size() == 1 && !QFileInfo(paths.first()).isDir()) {
+    inspect(paths.first());
+  } else {
+    openBatch(paths);
+  }
+
   event->acceptProposedAction();
 }
 
-void MainWindow::previewIcon() {
-  auto path = QFileDialog::getOpenFileName(
-      this, "Choose a local icon source", {},
-      "Icon sources (*.ico *.exe *.dll *.ICO *.EXE *.DLL)", nullptr,
-      QFileDialog::DontResolveSymlinks);
+void MainWindow::setupMenus() {
+  // File menu
+  fileMenu = menuBar()->addMenu(QString());
+  openAction = fileMenu->addAction(QString(), this, &MainWindow::openFileDialog);
+  openAction->setShortcut(QKeySequence::Open);
+
+  recentMenu = fileMenu->addMenu(QString());
+  fileMenu->addSeparator();
+  quitAction = fileMenu->addAction(QString(), this, &QWidget::close);
+  quitAction->setShortcut(QKeySequence::Quit);
+
+  // Tools menu
+  toolsMenu = menuBar()->addMenu(QString());
+  iconPreviewAction =
+      toolsMenu->addAction(QString(), this, &MainWindow::openIconPreview);
+  pathMapAction =
+      toolsMenu->addAction(QString(), this, &MainWindow::openPathMappings);
+
+  // Language menu
+  langMenu = menuBar()->addMenu(QString());
+  auto *langGroup = new QActionGroup(this);
+  langGroup->setExclusive(true);
+
+  englishAction = langMenu->addAction(QStringLiteral("English"));
+  englishAction->setCheckable(true);
+  langGroup->addAction(englishAction);
+
+  chineseAction = langMenu->addAction(QStringLiteral("简体中文"));
+  chineseAction->setCheckable(true);
+  langGroup->addAction(chineseAction);
+
+  if (lnk::currentLanguage() == lnk::Language::Chinese)
+    chineseAction->setChecked(true);
+  else
+    englishAction->setChecked(true);
+
+  connect(englishAction, &QAction::triggered, this,
+          [this] { switchLanguage(false); });
+  connect(chineseAction, &QAction::triggered, this,
+          [this] { switchLanguage(true); });
+
+  // Help menu
+  helpMenu = menuBar()->addMenu(QString());
+  aboutAction = helpMenu->addAction(QString(), this, [this] {
+    QMessageBox::about(
+        this, lnk::trText("Lnk Assistant"),
+        lnk::trText(
+            "Inspect, audit, diff, batch-migrate, and create Windows shortcuts "
+            "(.lnk, .url) and Jump Lists. Targets are never launched."));
+  });
+
+  rebuildRecentMenu();
+}
+
+void MainWindow::openFileDialog() {
+  const QString path = QFileDialog::getOpenFileName(
+      this, lnk::trText("Open shortcut"), {},
+      lnk::trText("Shortcuts (*.lnk *.LNK *.url *.URL "
+                  "*.automaticDestinations-ms *.customDestinations-ms);;"
+                  "All files (*)"),
+      nullptr, QFileDialog::DontResolveSymlinks);
+  if (!path.isEmpty())
+    inspect(path);
+}
+
+void MainWindow::openIconPreview() {
+  const QString path = QFileDialog::getOpenFileName(
+      this, lnk::trText("Choose a local icon source"), {},
+      lnk::trText("Icon sources (*.ico *.exe *.dll *.ICO *.EXE *.DLL);;"
+                  "All files (*)"),
+      nullptr, QFileDialog::DontResolveSymlinks);
   if (path.isEmpty())
     return;
-  QImage image;
-  QDialog dialog(this);
-  dialog.setWindowTitle("Icon preview");
-  auto form = new QFormLayout(&dialog);
-  auto group = new QSpinBox;
-  group->setRange(INT_MIN, INT_MAX);
-  group->setValue(inspectedIconIndex);
-  group->setEnabled(!path.endsWith(".ico", Qt::CaseInsensitive));
-  form->addRow("Group index or negative ID", group);
-  auto preview = new QLabel;
-  preview->setMinimumSize(280, 260);
-  preview->setAlignment(Qt::AlignCenter);
-  form->addRow(preview);
-  auto saveImage = new QPushButton("Export PNG…");
-  form->addRow(saveImage);
-  auto refresh = [&] {
-    try {
-      image = lnk::readIcon(path, group->value());
-      preview->setPixmap(QPixmap::fromImage(image).scaled(
-          256, 256, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    } catch (const std::invalid_argument &e) {
-      image = {};
-      preview->setText(e.what());
+
+  IconBrowserDialog dialog(path, 0, true, this);
+  if (dialog.exec() == QDialog::Accepted && dialog.useInGenerateRequested()) {
+    generateTab->setIconSelection(dialog.selectedFile(),
+                                  dialog.selectedIndex());
+    tabs->setCurrentIndex(kTabGenerate);
+  }
+}
+
+void MainWindow::openPathMappings() {
+  PathMapDialog dialog(this);
+  if (dialog.exec() == QDialog::Accepted) {
+    lnk::savePathRules(dialog.rules());
+    inspectTab->refreshPathMapping();
+  }
+}
+
+void MainWindow::addRecentFile(const QString &path) {
+  if (path.isEmpty())
+    return;
+
+  QSettings settings(QStringLiteral("MMitsuha"),
+                     QStringLiteral("LnkAssistant"));
+  QStringList recent = settings.value(QStringLiteral("recentFiles")).toStringList();
+  recent.removeAll(path);
+  recent.prepend(path);
+  while (recent.size() > kMaxRecentFiles)
+    recent.removeLast();
+  settings.setValue(QStringLiteral("recentFiles"), recent);
+  rebuildRecentMenu();
+}
+
+void MainWindow::rebuildRecentMenu() {
+  if (!recentMenu)
+    return;
+
+  recentMenu->clear();
+  QSettings settings(QStringLiteral("MMitsuha"),
+                     QStringLiteral("LnkAssistant"));
+  const QStringList recent =
+      settings.value(QStringLiteral("recentFiles")).toStringList();
+
+  if (recent.isEmpty()) {
+    auto *emptyAct = recentMenu->addAction(lnk::trText("No recent files"));
+    emptyAct->setEnabled(false);
+  } else {
+    for (const auto &path : recent) {
+      const QFileInfo info(path);
+      const QString label =
+          info.fileName().isEmpty()
+              ? path
+              : QString("%1  —  %2").arg(info.fileName(), info.path());
+      auto *act = recentMenu->addAction(escapeMenuText(label), this,
+                                        [this, path] { inspect(path); });
+      act->setToolTip(path);
+      act->setStatusTip(path);
     }
-    saveImage->setEnabled(!image.isNull());
-  };
-  group->setKeyboardTracking(false);
-  connect(group, &QSpinBox::valueChanged, &dialog, refresh);
-  connect(saveImage, &QPushButton::clicked, &dialog, [&] {
-    auto out = QFileDialog::getSaveFileName(&dialog, "Export icon", "icon.png",
-                                            "PNG (*.png)");
-    if (out.isEmpty())
-      return;
-    QSaveFile file(out);
-    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") ||
-        !file.commit())
-      QMessageBox::warning(&dialog, "Export failed", file.errorString());
-  });
-  refresh();
-  dialog.exec();
+  }
+
+  recentMenu->addSeparator();
+  auto *clearAct = recentMenu->addAction(lnk::trText("Clear Recent"), this,
+                                         &MainWindow::clearRecentFiles);
+  clearAct->setEnabled(!recent.isEmpty());
+}
+
+void MainWindow::clearRecentFiles() {
+  QSettings settings(QStringLiteral("MMitsuha"),
+                     QStringLiteral("LnkAssistant"));
+  settings.remove(QStringLiteral("recentFiles"));
+  rebuildRecentMenu();
+}
+
+void MainWindow::switchLanguage(bool chinese) {
+  const auto lang = chinese ? lnk::Language::Chinese : lnk::Language::English;
+  lnk::installLanguage(lang);
+  lnk::saveLanguage(lang);
+  retranslateUi();
+}
+
+void MainWindow::retranslateUi() {
+  setWindowTitle(lnk::trText("Lnk Assistant"));
+
+  tabs->setTabText(kTabInspect, lnk::trText("Inspect"));
+  tabs->setTabText(kTabGenerate, lnk::trText("Generate"));
+  tabs->setTabText(kTabBatch, lnk::trText("Batch"));
+  tabs->setTabText(kTabDiff, lnk::trText("Diff"));
+
+  fileMenu->setTitle(lnk::trText("File"));
+  openAction->setText(lnk::trText("Open…"));
+  recentMenu->setTitle(lnk::trText("Recent Files"));
+  quitAction->setText(lnk::trText("Quit"));
+
+  toolsMenu->setTitle(lnk::trText("Tools"));
+  iconPreviewAction->setText(lnk::trText("Preview Local Icon…"));
+  pathMapAction->setText(lnk::trText("Path Mappings…"));
+
+  langMenu->setTitle(lnk::trText("Language"));
+  helpMenu->setTitle(lnk::trText("Help"));
+  aboutAction->setText(lnk::trText("About Lnk Assistant"));
+
+  rebuildRecentMenu();
+
+  inspectTab->retranslateUi();
+  generateTab->retranslateUi();
+  batchTab->retranslateUi();
+  diffTab->retranslateUi();
 }
